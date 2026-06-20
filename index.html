@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1026">
+<title>Flappy Lux</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root{
+    --gold-1:#f8e7b3;
+    --gold-2:#e6b450;
+    --gold-3:#b8862f;
+    --ink:#0b1026;
+    --ink-2:#141a3a;
+    --glass:rgba(255,255,255,.06);
+    --glass-bd:rgba(255,255,255,.12);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{
+    height:100%;
+    width:100%;
+    overflow:hidden;
+    background:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif;
+    color:#fff;
+    user-select:none;
+    -webkit-user-select:none;
+    touch-action:none;
+    overscroll-behavior:none;
+  }
+  #stage{
+    position:fixed;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  canvas{
+    display:block;
+    width:100%;
+    height:100%;
+    touch-action:none;
+  }
+
+  /* ---------- Overlays ---------- */
+  .layer{
+    position:fixed;
+    inset:0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:18px;
+    padding:32px;
+    text-align:center;
+    z-index:10;
+    transition:opacity .35s ease, transform .35s ease;
+  }
+  .layer.hidden{
+    opacity:0;
+    pointer-events:none;
+    transform:scale(1.03);
+  }
+
+  .brand{
+    font-size:13px;
+    letter-spacing:.42em;
+    text-transform:uppercase;
+    color:rgba(255,255,255,.5);
+    margin-bottom:-6px;
+  }
+  .title{
+    font-size:clamp(42px,13vw,74px);
+    font-weight:800;
+    line-height:.95;
+    letter-spacing:-.02em;
+    background:linear-gradient(180deg,var(--gold-1),var(--gold-2) 55%,var(--gold-3));
+    -webkit-background-clip:text;
+    background-clip:text;
+    -webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 6px 20px rgba(230,180,80,.25));
+  }
+  .subtitle{
+    font-size:15px;
+    color:rgba(255,255,255,.6);
+    max-width:280px;
+    line-height:1.5;
+  }
+
+  .btn{
+    margin-top:8px;
+    padding:16px 42px;
+    font-size:18px;
+    font-weight:700;
+    letter-spacing:.02em;
+    color:#3a2a06;
+    background:linear-gradient(180deg,var(--gold-1),var(--gold-2) 60%,var(--gold-3));
+    border:none;
+    border-radius:18px;
+    cursor:pointer;
+    box-shadow:0 10px 30px rgba(230,180,80,.35), inset 0 1px 0 rgba(255,255,255,.6);
+    transition:transform .12s ease, box-shadow .12s ease;
+  }
+  .btn:active{
+    transform:translateY(2px) scale(.98);
+    box-shadow:0 6px 18px rgba(230,180,80,.3), inset 0 1px 0 rgba(255,255,255,.6);
+  }
+
+  .pill{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    padding:10px 18px;
+    background:var(--glass);
+    border:1px solid var(--glass-bd);
+    border-radius:999px;
+    backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);
+    font-size:14px;
+    color:rgba(255,255,255,.85);
+  }
+  .pill b{color:var(--gold-1);font-weight:700;}
+
+  .scorecard{
+    display:flex;
+    gap:14px;
+    margin:4px 0 6px;
+  }
+  .stat{
+    min-width:120px;
+    padding:18px 22px;
+    background:var(--glass);
+    border:1px solid var(--glass-bd);
+    border-radius:20px;
+    backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);
+  }
+  .stat .k{
+    font-size:12px;
+    letter-spacing:.2em;
+    text-transform:uppercase;
+    color:rgba(255,255,255,.5);
+  }
+  .stat .v{
+    font-size:40px;
+    font-weight:800;
+    margin-top:4px;
+    background:linear-gradient(180deg,var(--gold-1),var(--gold-2));
+    -webkit-background-clip:text;
+    background-clip:text;
+    -webkit-text-fill-color:transparent;
+  }
+
+  .gameover-title{
+    font-size:clamp(34px,11vw,58px);
+    font-weight:800;
+    letter-spacing:-.02em;
+    color:#fff;
+  }
+  .newbest{
+    font-size:14px;
+    font-weight:700;
+    letter-spacing:.2em;
+    text-transform:uppercase;
+    color:var(--gold-1);
+    opacity:0;
+    transition:opacity .3s ease;
+  }
+  .newbest.show{opacity:1;}
+
+  /* ---------- In-game HUD ---------- */
+  #hud{
+    position:fixed;
+    top:max(20px,env(safe-area-inset-top));
+    left:0;
+    right:0;
+    display:flex;
+    justify-content:center;
+    z-index:5;
+    pointer-events:none;
+    opacity:0;
+    transition:opacity .3s ease;
+  }
+  #hud.show{opacity:1;}
+  #hudScore{
+    font-size:64px;
+    font-weight:800;
+    color:#fff;
+    text-shadow:0 4px 18px rgba(0,0,0,.45), 0 0 1px rgba(0,0,0,.6);
+  }
+
+  .hint{
+    font-size:13px;
+    color:rgba(255,255,255,.4);
+    letter-spacing:.06em;
+  }
+  @keyframes floatY{
+    0%,100%{transform:translateY(0);}
+    50%{transform:translateY(-8px);}
+  }
+  .float{animation:floatY 2.6s ease-in-out infinite;}
+</style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game"></canvas>
+  </div>
+
+  <div id="hud"><div id="hudScore">0</div></div>
+
+  <!-- Start screen -->
+  <div class="layer" id="startScreen">
+    <div class="brand">PREMIUM EDITION</div>
+    <div class="title float">FLAPPY<br>LUX</div>
+    <div class="pill">Рекорд: <b id="startBest">0</b></div>
+    <div class="subtitle">Касайтесь экрана, чтобы взлетать. Пролетайте между колоннами и не падайте.</div>
+    <button class="btn" id="playBtn">Играть</button>
+    <div class="hint">Тап / Пробел — взмах</div>
+  </div>
+
+  <!-- Game over screen -->
+  <div class="layer hidden" id="overScreen">
+    <div class="gameover-title">Игра окончена</div>
+    <div class="newbest" id="newBest">Новый рекорд!</div>
+    <div class="scorecard">
+      <div class="stat"><div class="k">Счёт</div><div class="v" id="finalScore">0</div></div>
+      <div class="stat"><div class="k">Рекорд</div><div class="v" id="finalBest">0</div></div>
+    </div>
+    <button class="btn" id="retryBtn">Ещё раз</button>
+    <div class="hint" id="shareHint">Тап по экрану — рестарт</div>
+  </div>
+
+<script>
+"use strict";
+
+/* ============================================================
+   Telegram WebApp init
+   ============================================================ */
+const tg = window.Telegram ? window.Telegram.WebApp : null;
+if (tg) {
+  try {
+    tg.ready();
+    tg.expand();
+    tg.setHeaderColor && tg.setHeaderColor("#0b1026");
+    tg.setBackgroundColor && tg.setBackgroundColor("#0b1026");
+    tg.disableVerticalSwipes && tg.disableVerticalSwipes();
+  } catch (e) {}
+}
+function haptic(type){
+  try{
+    if(tg && tg.HapticFeedback){
+      if(type==="impact") tg.HapticFeedback.impactOccurred("light");
+      else if(type==="hit") tg.HapticFeedback.impactOccurred("medium");
+      else if(type==="score") tg.HapticFeedback.selectionChanged();
+      else if(type==="over") tg.HapticFeedback.notificationOccurred("error");
+    }
+  }catch(e){}
+}
+
+/* ============================================================
+   Canvas setup + DPR scaling (crisp on retina)
+   ============================================================ */
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 3);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width  = Math.floor(W * DPR);
+  canvas.height = Math.floor(H * DPR);
+  canvas.style.width  = W + "px";
+  canvas.style.height = H + "px";
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  layoutWorld();
+}
+window.addEventListener("resize", resize);
+window.addEventListener("orientationchange", ()=>setTimeout(resize,150));
+
+/* ============================================================
+   Game constants — physics defined in "units per second"
+   so the game is FRAME-RATE INDEPENDENT (60/90/120/144Hz).
+   ============================================================ */
+const GRAVITY    = 2400;   // px / s^2
+const FLAP_VEL   = -640;   // px / s
+const MAX_FALL   = 1150;   // px / s
+const PIPE_SPEED = 230;    // px / s
+const ROT_SPEED  = 9;      // visual tilt smoothing
+
+let groundH = 90;
+let pipeGap = 200;
+let pipeW   = 78;
+let pipeInterval = 1.45;   // seconds between pipes
+let birdX = 0, birdR = 22;
+
+function layoutWorld(){
+  groundH = Math.max(70, Math.min(120, H * 0.13));
+  pipeGap = Math.max(160, Math.min(240, H * 0.30));
+  pipeW   = Math.max(64, Math.min(96, W * 0.18));
+  birdR   = Math.max(18, Math.min(26, W * 0.055));
+  birdX   = W * 0.30;
+}
+
+/* ============================================================
+   Game state
+   ============================================================ */
+const STATE = { MENU:0, PLAY:1, OVER:2 };
+let state = STATE.MENU;
+
+let bird = { y:0, vy:0, rot:0 };
+let pipes = [];
+let particles = [];
+let spawnTimer = 0;
+let score = 0;
+let best = parseInt(localStorage.getItem("flappy_best") || "0", 10) || 0;
+let scrollX = 0;          // background scroll
+let flashAlpha = 0;       // white flash on death
+let shakeT = 0;
+
+document.getElementById("startBest").textContent = best;
+
+function resetGame(){
+  bird.y = H * 0.42;
+  bird.vy = 0;
+  bird.rot = 0;
+  pipes = [];
+  particles = [];
+  spawnTimer = 0;
+  score = 0;
+  flashAlpha = 0;
+  shakeT = 0;
+  document.getElementById("hudScore").textContent = "0";
+}
+
+function startGame(){
+  resetGame();
+  state = STATE.PLAY;
+  document.getElementById("startScreen").classList.add("hidden");
+  document.getElementById("overScreen").classList.add("hidden");
+  document.getElementById("hud").classList.add("show");
+  flap();
+}
+
+function gameOver(){
+  if(state !== STATE.PLAY) return;
+  state = STATE.OVER;
+  flashAlpha = 0.85;
+  shakeT = 0.4;
+  haptic("over");
+  const isBest = score > best;
+  if(isBest){ best = score; localStorage.setItem("flappy_best", String(best)); }
+  document.getElementById("finalScore").textContent = score;
+  document.getElementById("finalBest").textContent = best;
+  document.getElementById("startBest").textContent = best;
+  document.getElementById("newBest").classList.toggle("show", isBest);
+  document.getElementById("hud").classList.remove("show");
+  // send score to bot
+  sendScore(score, best);
+  setTimeout(()=>{
+    document.getElementById("overScreen").classList.remove("hidden");
+  }, 420);
+}
+
+function flap(){
+  if(state !== STATE.PLAY) return;
+  bird.vy = FLAP_VEL;
+  haptic("impact");
+  // feather particles
+  for(let i=0;i<6;i++){
+    particles.push({
+      x:birdX-birdR, y:bird.y,
+      vx:-(40+Math.random()*60), vy:(Math.random()-0.5)*120,
+      life:0.5+Math.random()*0.3, age:0, r:2+Math.random()*2
+    });
+  }
+}
+
+/* ============================================================
+   Send score back to bot (Telegram) + backend
+   ============================================================ */
+function sendScore(s, b){
+  const payload = { type:"score", score:s, best:b };
+  // 1) Try to POST to backend (works in browser & inside Telegram)
+  try{
+    fetch("/api/score", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        score:s, best:b,
+        initData: tg ? tg.initData : ""
+      })
+    }).catch(()=>{});
+  }catch(e){}
+  // 2) Send via Telegram so the bot can react (only inside Telegram)
+  try{
+    if(tg && tg.sendData){
+      tg.sendData(JSON.stringify(payload));
+    }
+  }catch(e){}
+}
+
+/* ============================================================
+   Pipes
+   ============================================================ */
+function spawnPipe(){
+  const minTop = pipeGap*0.5 + 40;
+  const maxTop = H - groundH - pipeGap*0.5 - 40;
+  const cy = minTop + Math.random()*(maxTop - minTop);
+  pipes.push({ x: W + pipeW, gapY: cy, passed:false });
+}
+
+/* ============================================================
+   Update (dt in seconds)
+   ============================================================ */
+function update(dt){
+  // clamp dt so a long frame / tab switch can't teleport the bird
+  if(dt > 0.05) dt = 0.05;
+
+  scrollX = (scrollX + PIPE_SPEED*0.35*dt) % W;
+
+  // particles always update
+  for(let i=particles.length-1;i>=0;i--){
+    const p = particles[i];
+    p.age += dt;
+    p.x += p.vx*dt;
+    p.y += p.vy*dt;
+    p.vy += 300*dt;
+    if(p.age >= p.life) particles.splice(i,1);
+  }
+
+  if(flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt*2.2);
+  if(shakeT > 0) shakeT = Math.max(0, shakeT - dt);
+
+  if(state !== STATE.PLAY){
+    // idle bird bob on menu
+    if(state === STATE.MENU){
+      bird.y = H*0.42 + Math.sin(performance.now()/450)*10;
+      bird.rot = Math.sin(performance.now()/450)*0.12;
+    }
+    return;
+  }
+
+  // physics
+  bird.vy += GRAVITY*dt;
+  if(bird.vy > MAX_FALL) bird.vy = MAX_FALL;
+  bird.y += bird.vy*dt;
+
+  // tilt toward velocity
+  const target = Math.max(-0.5, Math.min(1.4, bird.vy/700));
+  bird.rot += (target - bird.rot) * Math.min(1, ROT_SPEED*dt);
+
+  // spawn pipes
+  spawnTimer += dt;
+  if(spawnTimer >= pipeInterval){
+    spawnTimer -= pipeInterval;
+    spawnPipe();
+  }
+
+  // move pipes + scoring + collision
+  for(let i=pipes.length-1;i>=0;i--){
+    const p = pipes[i];
+    p.x -= PIPE_SPEED*dt;
+
+    if(!p.passed && p.x + pipeW < birdX){
+      p.passed = true;
+      score++;
+      document.getElementById("hudScore").textContent = score;
+      haptic("score");
+    }
+    if(p.x + pipeW < -10) pipes.splice(i,1);
+  }
+
+  // collisions
+  const by = bird.y;
+  if(by + birdR >= H - groundH){ bird.y = H-groundH-birdR; gameOver(); return; }
+  if(by - birdR <= 0){ bird.y = birdR; bird.vy = 0; }
+
+  for(const p of pipes){
+    const inX = birdX + birdR > p.x && birdX - birdR < p.x + pipeW;
+    if(inX){
+      const topEdge = p.gapY - pipeGap*0.5;
+      const botEdge = p.gapY + pipeGap*0.5;
+      if(by - birdR < topEdge || by + birdR > botEdge){
+        gameOver();
+        return;
+      }
+    }
+  }
+}
+
+/* ============================================================
+   Render
+   ============================================================ */
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+
+let starField = [];
+function buildStars(){
+  starField = [];
+  const n = Math.floor((W*H)/14000);
+  for(let i=0;i<n;i++){
+    starField.push({
+      x:Math.random()*W, y:Math.random()*H*0.8,
+      r:Math.random()*1.4+0.3, t:Math.random()*Math.PI*2,
+      s:0.4+Math.random()*0.8
+    });
+  }
+}
+
+function drawBackground(now){
+  // deep gradient sky
+  const g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,"#0b1026");
+  g.addColorStop(0.45,"#15184a");
+  g.addColorStop(0.8,"#2a2358");
+  g.addColorStop(1,"#3a2c63");
+  ctx.fillStyle = g;
+  ctx.fillRect(0,0,W,H);
+
+  // soft golden glow top-right (luxury light)
+  const rg = ctx.createRadialGradient(W*0.8,H*0.18,10,W*0.8,H*0.18,W*0.7);
+  rg.addColorStop(0,"rgba(230,180,80,.18)");
+  rg.addColorStop(1,"rgba(230,180,80,0)");
+  ctx.fillStyle = rg;
+  ctx.fillRect(0,0,W,H);
+
+  // stars
+  for(const s of starField){
+    const tw = 0.5 + 0.5*Math.sin(now/600*s.s + s.t);
+    ctx.globalAlpha = 0.25 + tw*0.6;
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // distant skyline silhouette (parallax)
+  drawSkyline(now);
+}
+
+function drawSkyline(now){
+  const baseY = H - groundH;
+  const off = (now/1000*PIPE_SPEED*0.12) % 220;
+  ctx.fillStyle = "rgba(10,12,38,.55)";
+  for(let x=-off; x<W+220; x+=220){
+    const bw = 60, bh = 70 + ((Math.floor(x/220)%3)*26);
+    ctx.fillRect(x, baseY-bh, bw, bh);
+    ctx.fillRect(x+80, baseY-bh*0.7, 48, bh*0.7);
+    ctx.fillRect(x+140, baseY-bh*1.1, 54, bh*1.1);
+  }
+}
+
+function drawPipe(p){
+  const topH = p.gapY - pipeGap*0.5;
+  const botY = p.gapY + pipeGap*0.5;
+  const botH = H - groundH - botY;
+
+  function body(x,y,w,h){
+    const grad = ctx.createLinearGradient(x,0,x+w,0);
+    grad.addColorStop(0,"#1c6b4a");
+    grad.addColorStop(0.18,"#3fae73");
+    grad.addColorStop(0.5,"#6fe6a6");
+    grad.addColorStop(0.82,"#2f8f5d");
+    grad.addColorStop(1,"#15543a");
+    ctx.fillStyle = grad;
+    roundRect(x,y,w,h,10); ctx.fill();
+    // gold trim
+    ctx.strokeStyle="rgba(248,231,179,.55)";
+    ctx.lineWidth=2;
+    roundRect(x+1.5,y+1.5,w-3,h-3,9); ctx.stroke();
+    // sheen
+    ctx.fillStyle="rgba(255,255,255,.18)";
+    roundRect(x+w*0.18,y,w*0.12,h,6); ctx.fill();
+  }
+  function cap(x,y,w,h){
+    const grad = ctx.createLinearGradient(x,0,x+w,0);
+    grad.addColorStop(0,"#15543a");
+    grad.addColorStop(0.5,"#5ccf92");
+    grad.addColorStop(1,"#15543a");
+    ctx.fillStyle = grad;
+    roundRect(x,y,w,h,9); ctx.fill();
+    ctx.strokeStyle="rgba(248,231,179,.7)";
+    ctx.lineWidth=2.5;
+    roundRect(x+1.5,y+1.5,w-3,h-3,8); ctx.stroke();
+  }
+
+  const capH = 26, capOver = 7;
+  // top pipe
+  body(p.x, -20, pipeW, topH+20);
+  cap(p.x-capOver, topH-capH, pipeW+capOver*2, capH);
+  // bottom pipe
+  body(p.x, botY, pipeW, botH+20);
+  cap(p.x-capOver, botY, pipeW+capOver*2, capH);
+}
+
+function drawBird(){
+  ctx.save();
+  ctx.translate(birdX, bird.y);
+  ctx.rotate(bird.rot);
+
+  // shadow glow
+  ctx.shadowColor = "rgba(230,180,80,.6)";
+  ctx.shadowBlur = 18;
+
+  // body — golden gradient
+  const bg = ctx.createRadialGradient(-birdR*0.3,-birdR*0.3,2,0,0,birdR*1.3);
+  bg.addColorStop(0,"#fff4d6");
+  bg.addColorStop(0.45,"#f4cf6b");
+  bg.addColorStop(1,"#c9962f");
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.arc(0,0,birdR,0,Math.PI*2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // wing
+  const wf = state===STATE.PLAY ? Math.sin(performance.now()/70)*0.5 : Math.sin(performance.now()/300)*0.4;
+  ctx.fillStyle = "rgba(255,255,255,.85)";
+  ctx.save();
+  ctx.translate(-birdR*0.1, 0);
+  ctx.rotate(wf*0.5);
+  ctx.beginPath();
+  ctx.ellipse(-birdR*0.15, birdR*0.1, birdR*0.6, birdR*0.38, 0, 0, Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+
+  // belly highlight
+  ctx.fillStyle = "rgba(255,255,255,.25)";
+  ctx.beginPath();
+  ctx.ellipse(-birdR*0.2,-birdR*0.25,birdR*0.45,birdR*0.32,0,0,Math.PI*2);
+  ctx.fill();
+
+  // eye
+  ctx.fillStyle="#fff";
+  ctx.beginPath();
+  ctx.arc(birdR*0.42,-birdR*0.28,birdR*0.32,0,Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle="#1a1a2e";
+  ctx.beginPath();
+  ctx.arc(birdR*0.52,-birdR*0.28,birdR*0.16,0,Math.PI*2);
+  ctx.fill();
+
+  // beak
+  ctx.fillStyle="#ff9d2e";
+  ctx.beginPath();
+  ctx.moveTo(birdR*0.7,-birdR*0.05);
+  ctx.lineTo(birdR*1.35, birdR*0.05);
+  ctx.lineTo(birdR*0.7, birdR*0.28);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawGround(now){
+  const y = H - groundH;
+  const g = ctx.createLinearGradient(0,y,0,H);
+  g.addColorStop(0,"#3a2c63");
+  g.addColorStop(0.15,"#2a1f4a");
+  g.addColorStop(1,"#1a1330");
+  ctx.fillStyle = g;
+  ctx.fillRect(0,y,W,groundH);
+
+  // gold top line
+  ctx.fillStyle = "rgba(248,231,179,.6)";
+  ctx.fillRect(0,y,W,2);
+
+  // moving stripes
+  const off = (now/1000*PIPE_SPEED) % 48;
+  ctx.fillStyle = "rgba(255,255,255,.05)";
+  for(let x=-off; x<W; x+=48){
+    ctx.beginPath();
+    ctx.moveTo(x,y+8);
+    ctx.lineTo(x+24,y+8);
+    ctx.lineTo(x+10,groundH+y);
+    ctx.lineTo(x-14,groundH+y);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function drawParticles(){
+  for(const p of particles){
+    const a = 1 - p.age/p.life;
+    ctx.globalAlpha = a*0.8;
+    ctx.fillStyle = "#f8e7b3";
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function render(now){
+  ctx.save();
+  if(shakeT > 0){
+    const s = shakeT*18;
+    ctx.translate((Math.random()-0.5)*s,(Math.random()-0.5)*s);
+  }
+  drawBackground(now);
+  for(const p of pipes) drawPipe(p);
+  drawParticles();
+  drawGround(now);
+  drawBird();
+  ctx.restore();
+
+  if(flashAlpha > 0){
+    ctx.fillStyle = `rgba(255,255,255,${flashAlpha})`;
+    ctx.fillRect(0,0,W,H);
+  }
+}
+
+/* ============================================================
+   Main loop — delta time based (handles any refresh rate)
+   ============================================================ */
+let lastT = performance.now();
+function loop(now){
+  let dt = (now - lastT)/1000;
+  lastT = now;
+  if(!isFinite(dt) || dt < 0) dt = 0;
+
+  // Fixed-timestep accumulator for stable physics at any Hz
+  acc += dt;
+  let steps = 0;
+  while(acc >= FIXED && steps < 5){
+    update(FIXED);
+    acc -= FIXED;
+    steps++;
+  }
+  // if extreme lag, drop remainder
+  if(steps === 5) acc = 0;
+
+  render(now);
+  requestAnimationFrame(loop);
+}
+const FIXED = 1/120;   // physics tick = 120Hz, independent of display Hz
+let acc = 0;
+
+/* ============================================================
+   Input
+   ============================================================ */
+function onTap(e){
+  if(e && e.cancelable) e.preventDefault();
+  if(state === STATE.PLAY){
+    flap();
+  } else if(state === STATE.OVER){
+    // tap to restart only if not pressing a button (buttons handle their own)
+  }
+}
+window.addEventListener("touchstart", onTap, {passive:false});
+window.addEventListener("mousedown", (e)=>{
+  // ignore clicks on UI buttons
+  if(e.target.closest(".btn")) return;
+  onTap(e);
+});
+window.addEventListener("keydown",(e)=>{
+  if(e.code === "Space" || e.code === "ArrowUp"){
+    e.preventDefault();
+    if(state === STATE.PLAY) flap();
+    else if(state === STATE.MENU) startGame();
+    else if(state === STATE.OVER) startGame();
+  }
+});
+
+document.getElementById("playBtn").addEventListener("click",(e)=>{ e.stopPropagation(); startGame(); });
+document.getElementById("retryBtn").addEventListener("click",(e)=>{ e.stopPropagation(); startGame(); });
+
+// tapping the gameover backdrop (not buttons) restarts
+document.getElementById("overScreen").addEventListener("touchstart",(e)=>{
+  if(e.target.closest(".btn")) return;
+  e.preventDefault();
+  startGame();
+},{passive:false});
+
+/* ============================================================
+   Boot
+   ============================================================ */
+resize();
+buildStars();
+window.addEventListener("resize", buildStars);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
